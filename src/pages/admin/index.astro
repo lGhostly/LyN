@@ -12,15 +12,22 @@ if (Astro.request.method === 'POST') {
 }
 let products = [], error = false;
 try { products = await all(); } catch (e) { console.error(e); error = true; }
+
+// Texto en el que busca el buscador: sin tildes ni mayúsculas
+const norm = (s) => String(s ?? '').normalize('NFD').replace(/[\u0300-\u036f]/g, '').toLowerCase();
 ---
 <Layout admin={true}>
   <h2>Productos</h2>
   <p><a class="btn" href="/admin/producto">+ Nuevo producto</a></p>
   {error && <p class="err">No se pudo conectar con la base de datos.</p>}
+
+  <input id="q" type="search" placeholder="Buscar producto por nombre o descripción…" autocomplete="off" style="max-width:420px" />
+  <p id="count" style="color:var(--mut);font-size:.85rem;margin:6px 0 12px"></p>
+
   <table>
     <tr><th></th><th>Título</th><th>Precio</th><th>Stock</th><th></th></tr>
     {products.map((p) => (
-      <tr>
+      <tr class="item" data-s={norm(p.title + ' ' + p.desc)}>
         <td>{p.images[0] && <img src={img(p.images[0].url, 100)} width="48" height="48" style="object-fit:cover;border-radius:6px" />}</td>
         <td>{p.title}</td>
         <td>${Number(p.price).toLocaleString('es-AR')}</td>
@@ -37,4 +44,27 @@ try { products = await all(); } catch (e) { console.error(e); error = true; }
       </tr>
     ))}
   </table>
+  <p id="none" hidden>No se encontraron productos con esa búsqueda.</p>
 </Layout>
+<script is:inline>
+  const norm = (s) => s.normalize('NFD').replace(/[\u0300-\u036f]/g, '').toLowerCase();
+  const q = document.getElementById('q');
+  const count = document.getElementById('count');
+  const none = document.getElementById('none');
+  const rows = [...document.querySelectorAll('tr.item')];
+
+  function filtrar() {
+    // Cada palabra escrita debe aparecer en el título o la descripción
+    const terms = norm(q.value).split(/\s+/).filter(Boolean);
+    let shown = 0;
+    for (const r of rows) {
+      const ok = terms.every((t) => r.dataset.s.includes(t));
+      r.hidden = !ok;
+      if (ok) shown++;
+    }
+    none.hidden = shown > 0 || rows.length === 0;
+    count.textContent = terms.length ? `${shown} de ${rows.length} productos` : `${rows.length} productos`;
+  }
+  q.addEventListener('input', filtrar);
+  filtrar();
+</script>
